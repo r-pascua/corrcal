@@ -32,7 +32,7 @@ class InvCovWorkspace:
         self.out_source_det = cp.empty((1), dtype = cp.float32)
 
 
-def inv_cov(noise, diffuse, source, edges, init_workspace, compute_det=False):
+def inv_cov(noise, diffuse, source, edges, init_workspace, compute_det=False, assemble_det=True):
     """
     Custom kernel inverse covariance.
     
