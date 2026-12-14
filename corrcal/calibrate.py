@@ -1,20 +1,29 @@
-import numpy as np
+"""Module defining high-level interfaces to CorrCal routines.
+
+This module defines the `CorrCal` class, which serves as a container for
+sparse covariance objects, interferometric data containers, gain data
+containers, and other metadata relevant for running calibration in real data
+analysis scenarios. This module is currently under construction as specific
+implementation details are being figured out.
+"""
 import warnings
+
+import numpy as np
 import yaml
 
-from scipy.optimize import fmin_cg, minimize
-
-from typing import Optional
-from numpy.typing import NDArray
-
 from . import optimize, utils
-from .sparse import SparseCov
 
+HAVE_PYUVDATA = False
 try:
-    from pyuvdata import UVData, UVCal
+    from pyuvdata import UVCal, UVData  # noqa: F401
+
     HAVE_PYUVDATA = True
 except ImportError:
-    HAVE_PYUVDATA = False
+    warnings.warn(
+        "Could not import pyuvdata. Some functionality unavailable.",
+        stacklevel=2,
+    )
+
 
 class CorrCal:
     """Interface for running Correlation Calibration.
@@ -114,7 +123,10 @@ class CorrCal:
 
         cov = self._load_uvcov(cov)
         self.populate_attributes(
-            data=data, cal=cal, cov=cov, file_format=file_format
+            data=data,
+            cal=cal,
+            cov=cov,
+            file_format=file_format,
         )
 
     def populate_attributes(self, data, cal, cov, file_format):
@@ -140,16 +152,18 @@ class CorrCal:
         self.cov = cov.cov  # TODO: decide on a convention for this
 
     def _populate_from_hera_data(self, uvdata, uvcal, uvcov):
-        if not HAVE_PYVDATA:
+        if not HAVE_PYUVDATA:
             raise NotImplementedError(
-                "pyuvdata must be installed to read HERA data."
+                "pyuvdata must be installed to read HERA data.",
             )
         # Assume we're using UVData/UVCal objects.
         uvdata = self._load_uvdata(uvdata)
         uvcal = self._load_uvcal(uvcal)
         uvcov = self._load_uvcov(uvcov)
         uvdata, uvcal, uvcov = self._comply_hera_data(
-            uvdata=uvdata, uvcal=uvcal, uvcov=uvcov
+            uvdata=uvdata,
+            uvcal=uvcal,
+            uvcov=uvcov,
         )  # Ensure times, freqs, antennas/baselines match.
 
         # Extract the "counting" metadata.
@@ -172,10 +186,16 @@ class CorrCal:
 
         # Extract the relevant data.
         self.data = uvdata.data_array.reshape(
-            self.Ntimes, self.Nfreqs, self.Npols, self.Nbls
+            self.Ntimes,
+            self.Nfreqs,
+            self.Npols,
+            self.Nbls,
         )  # We want the baseline axis to be the fast axis.
         complex_gains = uvcal.gain_array.reshape(
-            self.Ntimes, self.Nfreqs, self.Njones, self.Nants_data
+            self.Ntimes,
+            self.Nfreqs,
+            self.Njones,
+            self.Nants_data,
         )  # This makes it easy to make the gain matrix.
         self.gains = np.zeros(
             (self.Ntimes, self.Nfreqs, self.Njones, 2 * self.Nants_data),
@@ -216,7 +236,11 @@ class CorrCal:
         return CorrCal(**contents)
 
     def calibrate(
-        self, minimizer=None, normalization=None, polarized=False, refant=None,
+        self,
+        minimizer=None,
+        normalization=None,
+        polarized=False,
+        refant=None,
     ):
         minimizer = minimizer or self.minimizer
         normalization = normalization or self.normalization
@@ -248,7 +272,7 @@ class CorrCal:
                         )
                         self.gains[ti, fi, pi, :] = calibration.x
                         if not calibration.success:
-                            warnings.warn(calibration.message)
+                            warnings.warn(calibration.message, stacklevel=2)
 
     def nll(self):
         return optimize.dense_nll if self.dense else optimize.nll

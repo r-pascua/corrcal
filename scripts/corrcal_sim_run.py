@@ -1,8 +1,10 @@
 from astropy.utils import iers
+
 iers.conf.auto_download = False
 iers.conf.iers_degraded_accuracy = "warn"
 
 import warnings
+
 warnings.filterwarnings("ignore", "hera_cal")
 warnings.filterwarnings("ignore", "pyfof")
 warnings.filterwarnings("ignore", "Matplotlib")
@@ -10,23 +12,28 @@ warnings.filterwarnings("ignore", "Casting")
 warnings.filterwarnings("ignore", "WARNING")
 
 import argparse
-import corrcal
+import sys
+from pathlib import Path
+from time import time
+
 import healpy
 import hera_sim
 import numpy as np
-import sys
 import yaml
-
 from astropy import constants, units
-from astropy.coordinates import Latitude, Longitude, AltAz
-from astropy.coordinates import EarthLocation, SkyCoord
+from astropy.coordinates import (
+    AltAz,
+    EarthLocation,
+    Latitude,
+    Longitude,
+    SkyCoord,
+)
 from astropy.time import Time
-from pathlib import Path
 from pyradiosky import SkyModel
-from pyuvdata import UVBeam
 from pyuvdata.analytic_beam import AiryBeam
 from scipy.optimize import minimize
-from time import time
+
+import corrcal
 
 parser = argparse.ArgumentParser("CLI for CorrCal tests.")
 
@@ -70,7 +77,7 @@ if __name__ == "__main__":
     if len(list(Path(args.outdir).glob("*.npz"))):
         sys.exit()
 
-    with open(args.config, "r") as f:
+    with open(args.config) as f:
         config = yaml.load(f, Loader=yaml.SafeLoader)
 
     array_layout = config.get("array_layout", "HERA-19")
@@ -78,10 +85,10 @@ if __name__ == "__main__":
         diameter = 14
         sep = 14.6
         hex_num = {
-            7: 2, 19: 3, 37: 4, 61: 5
+            7: 2, 19: 3, 37: 4, 61: 5,
         }[int(array_layout.split("-")[1])]
         array_layout = hera_sim.antpos.hex_array(
-            hex_num=hex_num, sep=sep, split_core=False, outriggers=0
+            hex_num=hex_num, sep=sep, split_core=False, outriggers=0,
         )
     elif array_layout.lower().startswith("chord"):
         diameter = 6
@@ -109,7 +116,7 @@ if __name__ == "__main__":
     # Extract other information from the config file.
     # TODO: more general beam support
     beam = AiryBeam(diameter=diameter)
-    beam_ids = [0,] * len(array_layout)
+    beam_ids = [0] * len(array_layout)
     freq = config.get("freq", 150e6)
     obstime = config.get("obstime", 2459917.737631866)
     latitude = config.get("latitude", -30.721526120689507)
@@ -134,7 +141,7 @@ if __name__ == "__main__":
         start_freq=freq,
         channel_width=1.0,
         telescope_location=np.array([latitude, longitude, altitude]),
-        polarization_array=["xx",],
+        polarization_array=["xx"],
     )
     diff_uvdata = uvdata.copy()
 
@@ -145,10 +152,10 @@ if __name__ == "__main__":
     src_file = src_dir / f"{field_type}_fields/catalog_{realization}.npz"
     src_info = dict(np.load(src_file))
     ra = Longitude(
-        (uvdata.lst_array[0] + src_info["dra"]) * units.rad
+        (uvdata.lst_array[0] + src_info["dra"]) * units.rad,
     ).value
     dec = Latitude(
-        (uvdata.telescope_location_lat_lon_alt[0] + src_info["ddec"]) * units.rad
+        (uvdata.telescope_location_lat_lon_alt[0] + src_info["ddec"]) * units.rad,
     ).value
     fluxes = src_info["fluxes"]  # Jy
 
@@ -168,7 +175,7 @@ if __name__ == "__main__":
         uvdata=uvdata,
         sky_model=src_model,
         beam_ids=beam_ids,
-        beams=[beam,],
+        beams=[beam],
     )
     simulation = hera_sim.visibilities.VisibilitySimulation(
         data_model=data_model,
@@ -222,13 +229,13 @@ if __name__ == "__main__":
         frame="icrs",
         freq_array=np.array([freq])*units.Hz,
     )
-    
+
     # Simulate the visibilities.
     data_model = hera_sim.visibilities.ModelData(
         uvdata=diff_uvdata,
         sky_model=diff_model,
         beam_ids=beam_ids,
-        beams=[beam,],
+        beams=[beam],
     )
     simulation = hera_sim.visibilities.VisibilitySimulation(
         data_model=data_model,
@@ -258,7 +265,7 @@ if __name__ == "__main__":
     min_length = config.get("min_length", np.sqrt(2) * diameter)
     min_group_size = max(config.get("min_group_size", 5), config["n_eig"])
     ant_1_array, ant_2_array, edges = corrcal.gridding.make_groups_from_uvdata(
-        ideal_uvdata, min_bl_len=min_length, min_group_size=min_group_size
+        ideal_uvdata, min_bl_len=min_length, min_group_size=min_group_size,
     )
 
     # Compute diffuse matrix. First, some auxiliary things.
@@ -273,12 +280,9 @@ if __name__ == "__main__":
     # Construct the AltAz frame for coordinate transformations.
     observatory = EarthLocation(longitude, latitude, altitude)
     local_frame = AltAz(location=observatory, obstime=Time(obstime, format="jd"))
-    
+
     if args.flat_sky:
-        from astropy_healpix import HEALPix
-        from scipy.stats import binned_statistic
-        from scipy.interpolate import interp1d
-        from scipy.special import spherical_jn, sph_harm_y
+        from scipy.special import sph_harm_y, spherical_jn
 
         # Prepare some auxiliary parameters for computing covariance elements.
         nside = 64
@@ -316,18 +320,18 @@ if __name__ == "__main__":
 
             # Get orientations of baseline differences.
             normed_uvw_diffs = uvw_diffs / np.where(
-                uvw_diff_mags > 0, uvw_diff_mags, 1
+                uvw_diff_mags > 0, uvw_diff_mags, 1,
             )[:,:,None]
             thetas = np.arccos(normed_uvw_diffs[:,:,2])[None,:,:]
             phis = np.arctan2(
-                normed_uvw_diffs[:,:,1], normed_uvw_diffs[:,:,0]
+                normed_uvw_diffs[:,:,1], normed_uvw_diffs[:,:,0],
             )[None,:,:]
 
             # Compute the bandpower measured by this group.
             avg_uvw_mag = np.linalg.norm(uvw_here.mean(axis=0))
             pspec_bessels = spherical_jn(sky_ells, 2*np.pi*avg_uvw_mag)
             band_power = 4 * np.pi * np.sum(
-                sky_pspec * pspec_bessels**2 * (2*sky_ells + 1)
+                sky_pspec * pspec_bessels**2 * (2*sky_ells + 1),
             )
 
             # Now compute the covariance for this block.
@@ -336,7 +340,7 @@ if __name__ == "__main__":
             flm = 1j**ells * bessels * Ylms
             offset = np.sum(flm[zero_m] * Blm[zero_m], axis=0)
             B_kk = np.sum(
-                flm*Blm + (-1)**ells * flm.conj() * Blm.conj(), axis=0
+                flm*Blm + (-1)**ells * flm.conj() * Blm.conj(), axis=0,
             ) - offset
 
             # Fill in the real/imaginary block covariance.
@@ -374,7 +378,7 @@ if __name__ == "__main__":
 
     # Compute source matrix. First, figure out local source positions.
     source_positions = SkyCoord(
-        Longitude(ra*units.rad), Latitude(dec*units.rad), frame="icrs"
+        Longitude(ra*units.rad), Latitude(dec*units.rad), frame="icrs",
     ).transform_to(local_frame)
 
     # Now downselect to calibration candidates.
@@ -383,7 +387,7 @@ if __name__ == "__main__":
     is_bright = fluxes > 100  # Fluxes are assumed to be in Jy.
     select = near_zenith | (is_bright & above_horizon)
     src_az = Longitude(
-        np.pi/2*units.rad - source_positions.az
+        np.pi/2*units.rad - source_positions.az,
     )[select].to(units.rad).value
     src_za = np.pi/2 - source_positions.alt.rad[select]
     src_flux = fluxes[select]
@@ -399,7 +403,7 @@ if __name__ == "__main__":
 
     # Optionally add some flux errors.
     flux_err = np.random.normal(
-        loc=1, scale=config.get("flux_err", 0), size=src_flux.size
+        loc=1, scale=config.get("flux_err", 0), size=src_flux.size,
     )
     # Rescale the fluxes to agree with matvis/fftvis convention.
     src_fluxes = 0.5 * src_flux * src_beam_vals * flux_err
@@ -417,7 +421,7 @@ if __name__ == "__main__":
             np.sin(src_za)*np.cos(src_az),
             np.sin(src_za)*np.sin(src_az),
             np.cos(src_za),
-        ]
+        ],
     )
     src_fringe = np.exp(-2j * np.pi * uvws @ src_nhat)
     src_vis = src_flux[None,:] * src_fringe
@@ -430,7 +434,7 @@ if __name__ == "__main__":
     amp_jitter = config.get("amp_jitter", 0.1)
     n_ants = len(array_layout)
     gain_amplitudes = np.random.normal(
-        size=n_ants, loc=gain_amp, scale=amp_jitter
+        size=n_ants, loc=gain_amp, scale=amp_jitter,
     )
     gain_phases = np.random.uniform(0, 2*np.pi, n_ants)
     true_gains = gain_amplitudes * np.exp(1j*gain_phases)
@@ -439,10 +443,10 @@ if __name__ == "__main__":
     gain_amp_err = config.get("gain_amp_err", 0.05)
     gain_phs_err = config.get("gain_phs_err", 0.02)
     init_amp = gain_amplitudes * np.random.normal(
-        loc=1, size=n_ants, scale=gain_amp_err
+        loc=1, size=n_ants, scale=gain_amp_err,
     )
     init_phs = gain_phases + np.random.normal(
-        loc=0, size=n_ants, scale=gain_phs_err
+        loc=0, size=n_ants, scale=gain_phs_err,
     )
     init_gains = init_amp * np.exp(1j*init_phs)
     split_gains = np.zeros(2*n_ants, dtype=float)
@@ -479,10 +483,10 @@ if __name__ == "__main__":
     n_realizations = config.get("n_noise_realizations", 1)
     gain_solutions = np.zeros((n_realizations, n_ants), dtype=complex)
     noisy_visibilities = np.zeros(
-        (n_realizations, ant_1_array.size), dtype=complex
+        (n_realizations, ant_1_array.size), dtype=complex,
     )
     all_visibilities = np.zeros(
-        (n_realizations, uvdata.Nbls), dtype=complex
+        (n_realizations, uvdata.Nbls), dtype=complex,
     )
     solver_stats = {"nit": [], "nfev": [], "njev": [], "walltime": []}
 
@@ -508,19 +512,19 @@ if __name__ == "__main__":
             [
                 sim.get_data(ai,aj,"xx")[0,0]
                 for ai, aj in zip(ant_1_array, ant_2_array)
-            ]
+            ],
         ).flatten()
-        
+
         # Now let's keep track of the true visibilities, then apply gains.
         noisy_visibilities[i,:] = data.copy()
         data = data * true_gains[ant_1_array] * true_gains[ant_2_array].conj()
         split_data = np.zeros(2*data.size, dtype=float)
         split_data[::2] = data.real
         split_data[1::2] = data.imag
-        
+
         # Run the minimizer, and track how long it takes.
         opt_args = (
-            cov, split_data, ant_1_array, ant_2_array, gain_scale, phs_norm
+            cov, split_data, ant_1_array, ant_2_array, gain_scale, phs_norm,
         )
         t1 = time()
         try:
@@ -545,7 +549,7 @@ if __name__ == "__main__":
 
         # Record the gain solutions and the solver stats.
         gain_solutions[i,:] = corrcal.utils.rephase_to_ant(
-            result.x[::2] + 1j*result.x[1::2], 0
+            result.x[::2] + 1j*result.x[1::2], 0,
         ) / gain_scale
         solver_stats["nit"].append(result.nit)
         solver_stats["nfev"].append(result.nfev)

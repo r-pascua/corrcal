@@ -1,13 +1,15 @@
+from collections.abc import Sequence
+
 import numpy as np
 from numpy.typing import NDArray
-from typing import Sequence, Optional
+
 
 def parse_reds(
-    reds: Sequence[Sequence[tuple[int,int]]],
+    reds: Sequence[Sequence[tuple[int, int]]],
     bl_lens: Sequence[float],
-    min_bl_len: Optional[float] = 0,
-    max_bl_len: Optional[float] = np.inf,
-    min_group_size: Optional[int] = 1,
+    min_bl_len: float | None = 0,
+    max_bl_len: float | None = np.inf,
+    min_group_size: int | None = 1,
 ) -> tuple[NDArray[int], NDArray[int], NDArray[int]]:
     """
     Select out redundant groups that conform to certain properties.
@@ -48,14 +50,14 @@ def parse_reds(
     """
     ant_1_array = []
     ant_2_array = []
-    edges = [0,]
+    edges = [0]
     idx = 0
     for group, bl_len in zip(reds, bl_lens):
         bl_len_not_ok = (bl_len < min_bl_len) or (bl_len > max_bl_len)
         if bl_len_not_ok or (len(group) < min_group_size):
             continue
 
-        for (ai, aj) in group:
+        for ai, aj in group:
             ant_1_array.append(ai)
             ant_2_array.append(aj)
             idx += 1
@@ -69,24 +71,24 @@ def parse_reds(
 
 
 def make_groups_from_uvdata(
-    uvdata: "UVData",
-	min_bl_len: float = 0,
-	max_bl_len: float = np.inf,
-	min_group_size: int = 1,
-	tol: float = 1.0,
+    uvdata: "UVData",  # noqa: F821
+    min_bl_len: float = 0,
+    max_bl_len: float = np.inf,
+    min_group_size: int = 1,
+    tol: float = 1.0,
 ):
     """
     Construct redundant groups from a ``pyuvdata.UVData`` object.
 
-	This function uses ``uvdata.get_redundancies`` to compute redundant
-	groups, then trims these down to obey the provided constraints via
-	:func:`parse_reds`.
+    This function uses ``uvdata.get_redundancies`` to compute redundant
+    groups, then trims these down to obey the provided constraints via
+    :func:`parse_reds`.
 
-	Parameters
-	----------
-	uvdata
-		:class:`pyuvdata.UVData` instance containing the relevant array
-		metadata for sorting baselines into redundant groups.
+    Parameters
+    ----------
+    uvdata
+        :class:`pyuvdata.UVData` instance containing the relevant array
+        metadata for sorting baselines into redundant groups.
     min_bl_len
         The minimum baseline length to use for calibration; all groups
         with a baseline length less than this are discarded.
@@ -96,9 +98,9 @@ def make_groups_from_uvdata(
     min_group_size
         The minimum number of baselines required to include a redundant
         group in calibration.
-	tol
-		Maximum allowed discrepancy between baselines within a redundant
-		group, in meters.
+    tol
+        Maximum allowed discrepancy between baselines within a redundant
+        group, in meters.
 
     Returns
     -------
@@ -111,7 +113,8 @@ def make_groups_from_uvdata(
         and sorted by redundancy.
     """
     _reds, bl_vecs, bl_lens, conj = uvdata.get_redundancies(
-        include_conjugates=True, tol=tol
+        include_conjugates=True,
+        tol=tol,
     )
     conj = set(conj)
     reds = []
@@ -121,7 +124,7 @@ def make_groups_from_uvdata(
             ai, aj = uvdata.baseline_to_antnums(bl)
             if bl in conj:
                 ai, aj = aj, ai
-            grp.append((ai,aj))
+            grp.append((ai, aj))
         if vec[0] < 0:  # Assert u > 0
             grp = [(aj, ai) for ai, aj in grp]
         reds.append(grp)
@@ -136,23 +139,23 @@ def make_groups_from_uvdata(
 
 
 def make_groups_from_antpos(
-    antpos: dict[int,NDArray[float]],
-	min_bl_len: Optional[float] = 0,
-	max_bl_len: Optional[float] = np.inf,
-	min_group_size: Optional[int] = 1,
-	tol: Optional[float] = 1.0,
+    antpos: dict[int, NDArray[float]],
+    min_bl_len: float | None = 0,
+    max_bl_len: float | None = np.inf,
+    min_group_size: int | None = 1,
+    tol: float | None = 1.0,
 ):
     """
-	Construct redundant groups from a provided array layout.
+    Construct redundant groups from a provided array layout.
 
-	This function computes all of the baselines for the provided array
-	layout, then determines redundant groupings (within the provided
-	constraints) for the full set of baselines.
-	
-	Parameters
-	----------
-	antpos
-		Mapping from antenna numbers to antenna positions.
+    This function computes all of the baselines for the provided array
+    layout, then determines redundant groupings (within the provided
+    constraints) for the full set of baselines.
+
+    Parameters
+    ----------
+    antpos
+        Mapping from antenna numbers to antenna positions.
     min_bl_len
         The minimum baseline length to use for calibration; all groups
         with a baseline length less than this are discarded.
@@ -162,9 +165,9 @@ def make_groups_from_antpos(
     min_group_size
         The minimum number of baselines required to include a redundant
         group in calibration.
-	tol
-		Maximum allowed discrepancy between baselines within a redundant
-		group, in meters.
+    tol
+        Maximum allowed discrepancy between baselines within a redundant
+        group, in meters.
 
     Returns
     -------
@@ -175,12 +178,13 @@ def make_groups_from_antpos(
         Array indicating the edges of each redundant group for an
         array that has been split into alternating real/imag components
         and sorted by redundancy.
-	"""
+    """
     antenna_numbers = np.array(list(antpos.keys()))
     antenna_positions = np.array(list(antpos.values()))
     try:
-        from pyuvdata.utils.redundancy import get_antenna_redundancies
         from pyuvdata.utils import baseline_to_antnums
+        from pyuvdata.utils.redundancy import get_antenna_redundancies
+
         HAVE_PYUVDATA = True
     except ImportError:
         HAVE_PYUVDATA = False
@@ -197,7 +201,7 @@ def make_groups_from_antpos(
         ]
     else:
         raise NotImplementedError
-        
+
     return parse_reds(
         reds=reds,
         bl_lens=bl_lens,

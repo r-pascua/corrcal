@@ -1,39 +1,66 @@
 """Module for calculating model covariance."""
+
+import warnings
+
 import numpy as np
 from numpy.typing import NDArray
-from typing import Type
-from pathlib import Path
+from scipy.special import sph_harm_y, spherical_jn
 
 from . import utils
-from scipy.special import spherical_jn, sph_harm_y
 
+HAVE_PYUVDATA = False
+HAVE_PYRADIOSKY = False
+HAVE_HEALPY = False
+HAVE_ASTROPY = False
 try:
-    from pyuvdata import UVBeam, UVData, BeamInterface
+    from pyuvdata import BeamInterface, UVBeam, UVData
     from pyuvdata.analytic_beam import AnalyticBeam
+
     HAVE_PYUVDATA = True
 except ImportError:
-    HAVE_PYVDATA = False
+    warnings.warn(
+        "pyuvdata not installed; some functionality unavailable.",
+        stacklevel=2,
+    )
 
 try:
     from pyradiosky import SkyModel
+
     HAVE_PYRADIOSKY = True
 except ImportError:
-    HAVE_PYRADIOSKY = False
-   
+    warnings.warn(
+        "pyradiosky not installed; some functionality unavailable.",
+        stacklevel=2,
+    )
+
 try:
     import healpy
+
     HAVE_HEALPY = True
 except ImportError:
-    HAVE_HEALPY = False
+    warnings.warn(
+        "healpy not installed; some functionality unavailable.",
+        stacklevel=2,
+    )
 
 try:
     from astropy import constants, units
-    from astropy.coordinates import Latitude, Longitude, AltAz
-    from astropy.coordinates import EarthLocation, SkyCoord
+    from astropy.coordinates import (
+        AltAz,
+        EarthLocation,
+        Latitude,
+        Longitude,
+        SkyCoord,
+    )
     from astropy.time import Time
+
     HAVE_ASTROPY = True
 except ImportError:
-    HAVE_ASTROPY = False
+    warnings.warn(
+        "astropy not installed; some functionality unavailable.",
+        stacklevel=2,
+    )
+
 
 def build_source_matrix(
     *,
@@ -44,7 +71,7 @@ def build_source_matrix(
     telescope_location: NDArray[float] | EarthLocation | None = None,
     baseline_array: NDArray[float] | None = None,
     uvdata: UVData | str | None = None,
-    beam: UVBeam | Type[AnalyticBeam] | str | None = None,
+    beam: UVBeam | type[AnalyticBeam] | str | None = None,
     Nsrc: int = 1,
     source_model: SkyModel | None = None,
     fluxes: NDArray[float] | None = None,
@@ -58,8 +85,8 @@ def build_source_matrix(
     r"""Construct the point-source matrix.
 
 
-    This function computes the source matrix according to Equation 26 from
-    Pascua+ 2025. Each matrix element has the following form:
+    This function computes the source matrix according to Equation A5 from
+    Pascua+ 2026. Each matrix element has the following form:
 
     .. math::
 
@@ -167,7 +194,7 @@ def build_source_matrix(
     if not (HAVE_PYUVDATA and HAVE_PYRADIOSKY and HAVE_ASTROPY):
         raise NotImplementedError(
             "pyuvdata, pyradiosky, and astropy must be installed to use the "
-            "model building utility functions."
+            "model building utility functions.",
         )
 
     # Setup
@@ -177,16 +204,21 @@ def build_source_matrix(
     if uvdata is None:
         freqs_ok = isinstance(freq_array, np.ndarray)
         times_ok = isinstance(lst_array, np.ndarray) and isinstance(
-            time_array, np.ndarray
+            time_array,
+            np.ndarray,
         )
         loc_ok = isinstance(telescope_location, (np.ndarray, EarthLocation))
-        bls_ok = isinstance(
-            baseline_array, np.ndarray
-        ) and baseline_array.shape[1] == 3
+        bls_ok = (
+            isinstance(
+                baseline_array,
+                np.ndarray,
+            )
+            and baseline_array.shape[1] == 3
+        )
         pols_ok = isinstance(pol_array, np.ndarray)
         if not all(freqs_ok, times_ok, loc_ok, bls_ok, pols_ok):
             raise ValueError(
-                "Not enough information provided to construct model."
+                "Not enough information provided to construct model.",
             )
     elif isinstance(uvdata, (str, UVData)):
         if not isinstance(uvdata, UVData):
@@ -204,10 +236,9 @@ def build_source_matrix(
             antpos=antpos,
             antnums=antnums,
         )
-        _ = len(baseline_array)  # Just to make flake8 not complain.
     else:
         raise ValueError(
-            "Not enough telescope information provided to construct model."
+            "Not enough telescope information provided to construct model.",
         )
 
     if source_model is None:
@@ -218,19 +249,20 @@ def build_source_matrix(
             if spec_inds is None and ref_freqs is None:
                 raise ValueError(
                     "When providing sources for a single frequency, spectral "
-                    "indices and reference frequencies must also be provided."
+                    "indices and reference frequencies must also be provided.",
                 )
             freq_scaling = (
-                freq_array[:,None] / ref_freqs[None,:]
-            ) ** spec_inds[None,:]
+                freq_array[:, None] / ref_freqs[None, :]
+            ) ** spec_inds[None, :]
             fluxes = fluxes * freq_scaling
         elif fluxes.shape[0] != freq_array.size:
             raise ValueError(
-                "Provided fluxes array does not conform to the expected shape."
+                "Provided fluxes array does not have the expected shape.",
             )
     else:
         source_model = source_model.at_frequencies(
-            freq_array*units.Hz, inplace=False
+            freq_array * units.Hz,
+            inplace=False,
         )
         fluxes = source_model.stokes[0].to(units.Jy).value  # Only use Stokes-I
         src_ra = source_model.ra.to(units.rad).value
@@ -251,7 +283,9 @@ def build_source_matrix(
     Nfreqs = freq_array.size
     Npols = pol_array.size
     Nbls = baseline_array.shape[0]
-    source_matrix = np.zeros((Ntimes, Nfreqs, Npols, 2*Nbls, Nsrc), dtype=float)
+    source_matrix = np.zeros(
+        (Ntimes, Nfreqs, Npols, 2 * Nbls, Nsrc), dtype=float,
+    )
 
     # Figure out which sources to always consider as candidates when they're up
     is_bright = fluxes.mean(axis=0) > bright_source_cutoff
@@ -260,11 +294,12 @@ def build_source_matrix(
     for t, obstime in enumerate(time_array):
         # Convert source positions to local Altitude-Azimuth coordinates.
         local_frame = AltAz(
-            location=telescope_location, obstime=Time(obstime, format="jd")
+            location=telescope_location,
+            obstime=Time(obstime, format="jd"),
         )
         source_positions = SkyCoord(
-            Longitude(src_ra*units.rad),
-            Latitude(src_dec*units.rad),
+            Longitude(src_ra * units.rad),
+            Latitude(src_dec * units.rad),
             frame="icrs",
         ).transform_to(local_frame)
 
@@ -274,10 +309,14 @@ def build_source_matrix(
         select = near_zenith | (above_horizon & is_bright)
 
         # Compute apparent flux for each calibration candidate.
-        src_az = Longitude(
-            np.pi/2*units.rad - source_positions.az
-        )[select].to(units.rad).value  # astropy -> pyuvdata az convention
-        src_za = np.pi/2 - source_positions.alt.rad[select]
+        src_az = (
+            Longitude(
+                np.pi / 2 * units.rad - source_positions.az,
+            )[select]
+            .to(units.rad)
+            .value
+        )  # astropy -> pyuvdata az convention
+        src_za = np.pi / 2 - source_positions.alt.rad[select]
         src_flux = fluxes[select]
         beam_vals = beam.compute_response(
             az_array=src_az,
@@ -297,40 +336,41 @@ def build_source_matrix(
             pol_select = np.argwhere(beam_pols == 1)
         elif -5 in beam_pols or -6 in beam_pols:  # -5 = XX, -6 = YY
             pol_select = np.argwhere(beam_pols == -5) | np.argwhere(
-                beam_pols == -6
+                beam_pols == -6,
             )
         elif -1 in beam_pols or -2 in beam_pols:  # -1 = RR, -2 = LL
             pol_select = np.argwhere(beam_pols == -1) | np.argwhere(
-                beam_pols == -2
+                beam_pols == -2,
             )
         else:  # only have cross-polarized beam available, just use one
-            pol_select = slice(None,1)
+            pol_select = slice(None, 1)
         cal_src = np.argsort(
-            weighted_fluxes[pol_select].sum(axis=0).mean(axis=0)
+            weighted_fluxes[pol_select].sum(axis=0).mean(axis=0),
         )[::-1][:Nsrc]
         src_az = src_az[cal_src]
         src_za = src_za[cal_src]
-        weighted_fluxes = weighted_fluxes[:,:,cal_src].transpose(1,0,2)
+        weighted_fluxes = weighted_fluxes[:, :, cal_src].transpose(1, 0, 2)
         # The transpose reorders the fluxes to (freq,pol,src).
 
         # Now compute the fringe factors.
         wavelengths = constants.c.si.value / freq_array
-        uvws = baseline_array[None] / wavelengths[:,None,None]
+        uvws = baseline_array[None] / wavelengths[:, None, None]
         src_nhat = np.array(
             [
-                np.sin(src_za)*np.cos(src_az),
-                np.sin(src_za)*np.sin(src_az),
+                np.sin(src_za) * np.cos(src_az),
+                np.sin(src_za) * np.sin(src_az),
                 np.sin(src_za),
-            ]
+            ],
         )
         src_fringe = np.exp(-2j * np.pi * uvws @ src_nhat)  # (freq,bl,src)
-        
+
         # Finally, compute the visibilities and populate the source matrix.
-        src_vis = weighted_fluxes[:,:,None,:] * src_fringe[:,None,:,:]
-        source_matrix[t,:,:,::2,:] = src_vis.real
-        source_matrix[t,:,:,1::2,:] = src_vis.imag
+        src_vis = weighted_fluxes[:, :, None, :] * src_fringe[:, None, :, :]
+        source_matrix[t, :, :, ::2, :] = src_vis.real
+        source_matrix[t, :, :, 1::2, :] = src_vis.imag
 
     return source_matrix
+
 
 def compute_diffuse_matrix(
     Tsky,
@@ -345,27 +385,95 @@ def compute_diffuse_matrix(
     edges,
     n_eig,
     flat_sky=True,
+    pixwgt_datapath=None,
+    beam_lmax=None,
+    bl_convention: str | None = "i-j",
 ):
-    """TODO: write docs"""
+    r"""Compute the diffuse matrix.
+
+    This function constructs the diffuse matrix :math:`\Delta`, which encodes
+    the array redundancy. This function serves as a wrapper for lower-level
+    functions which handle different approaches to evaluating the beam kernel
+    overlap integrals in Equations B12-B13 in Pascua+ 2026. Currently, only
+    the routine described in Appendix D is supported. Future versions will
+    allow for computing partially redundant diffuse matrix blocks, as well as
+    alternate algorithms for computing diffuse covariance blocks.
+
+    Parameters
+    ----------
+    Tsky
+        Sky temperature on a HEALPix grid using the RING pixel ordering. The
+        provided sky temperature should be in units of Jy, obtained by
+        converting K to Jy/sr and multiplying by the pixel area.
+    nside
+        Resolution parameter to use for computing the beam harmonics.
+    freq
+        Observed frequency, in Hz.
+    enu_antpos
+        Antenna positions in local ENU coordinates with shape (Nants, 3).
+    ant_1_array, ant_2_array
+        Index arrays indicating which pair of antennas are used for each
+        baseline.
+    edges
+        Array indicating the start and end of each redundant group.
+    n_eig
+        Number of eigenmodes to use for each redundant block.
+    beam_lmax
+        The maximum multipole to use when evaluating the sum in Equation
+        D70 from Pascua+ 2026.
+    pixwgt_datapath
+        Path to files containing the pixel weight arrays used when taking
+        spherical harmonic transformations with `healpy.map2alm`.
+    bl_convention
+        Whether baselines are computed as x_j - x_i ("j-i" convention) or
+        x_i - x_j ("i-j" convention) for baseline (i,j).
+
+    Returns
+    -------
+    diff_mat
+        The diffuse matrix, with shape `(N_baseline, 2*n_eig)`, evaluated
+        at the provided frequency. There are `2*n_eig` columns, since
+        `n_eig` modes are used for each of the real-real and imag-imag
+        covariance components.
+
+    Notes
+    -----
+    The antenna number arrays should be sorted by redundancy so that
+    the following is always true:
+
+    .. code-block:: python
+
+        group_num = <some integer>
+        start, stop = edges[group_num:group_num+2]
+        ai, aj = ant_1_array[start:stop], ant_2_array[start:stop]
+        bl_vecs = enu_antpos[aj] - enu_antpos[ai]
+        np.allclose(bl_vecs[0], bl_vecs)
+    """
     if not (HAVE_PYUVDATA and HAVE_PYRADIOSKY and HAVE_HEALPY):
         raise NotImplementedError(
             "pyuvdata, pyradiosky, astropy, and healpy must be installed to "
-            "use the diffuse covariance model building utility functions."
+            "use the diffuse covariance model building utility functions.",
         )
     # TODO: switch over from healpy to astropy-healpix
     if flat_sky:
+        sky_pspec = healpy.anafast(
+            Tsky,
+            use_pixel_weights=True,
+            datapath=pixwgt_datapath,
+        )
         return _compute_diffuse_matrix_from_flat_sky(
-            Tsky=Tsky,
+            sky_pspec=sky_pspec,
             nside=nside,
             beam=beam,
-            telescope_location=telescope_location,
-            obstime=obstime,
             freq=freq,
             enu_antpos=enu_antpos,
             ant_1_array=ant_1_array,
             ant_2_array=ant_2_array,
             edges=edges,
             n_eig=n_eig,
+            lmax=beam_lmax,
+            pixwgt_datapath=pixwgt_datapath,
+            bl_convention=bl_convention,
         )
     else:
         return _compute_diffuse_matrix_from_harmonics(
@@ -396,13 +504,13 @@ def _compute_diffuse_matrix_from_harmonics(
     edges,
     n_eig,
 ):
-    raise NotImplementedError("Need to finish debugging.")
+    raise NotImplementedError
 
 
 def _compute_diffuse_matrix_from_flat_sky(
     sky_pspec: NDArray[float],
     nside: int,
-    beam: UVBeam | Type[AnalyticBeam],
+    beam: UVBeam | type[AnalyticBeam],
     freq: float,
     enu_antpos: NDArray[float],
     ant_1_array: NDArray[int],
@@ -416,7 +524,7 @@ def _compute_diffuse_matrix_from_flat_sky(
     """Compute the diffuse matrix assuming we can flat sky the integrals.
 
     This function computes the diffuse matrix according to the discussion
-    in Section 3.3 of Pascua+ 2025.
+    in Appendix D of Pascua+ 2026.
 
     Parameters
     ----------
@@ -438,7 +546,7 @@ def _compute_diffuse_matrix_from_flat_sky(
         Number of eigenmodes to use for each redundant block.
     lmax
         The maximum multipole to use when evaluating the sum in Equation
-        60 from Pascua+ 2025.
+        D70 from Pascua+ 2026.
     pixwgt_datapath
         Path to files containing the pixel weight arrays used when taking
         spherical harmonic transformations with `healpy.map2alm`.
@@ -456,9 +564,9 @@ def _compute_diffuse_matrix_from_flat_sky(
 
     Notes
     -----
-    The antenna number arrays should be sorted by redundancy so that 
+    The antenna number arrays should be sorted by redundancy so that
     the following is always true:
-        
+
     .. code-block:: python
 
         group_num = <some integer>
@@ -466,113 +574,128 @@ def _compute_diffuse_matrix_from_flat_sky(
         ai, aj = ant_1_array[start:stop], ant_2_array[start:stop]
         bl_vecs = enu_antpos[aj] - enu_antpos[ai]
         np.allclose(bl_vecs[0], bl_vecs)
-    
+
     """
     # First, compute the sph. harm. coefficients for the beam-squared.
     pixels = np.arange(healpy.nside2npix(nside))
     theta, phi = healpy.pix2ang(nside, pixels)
-    hpx_bsq_vals = np.abs(
-        beam.power_eval(
-            az_array=phi,
-            za_array=theta,
-            freq_array=np.array([freq]),
-        )[0][0,0]
-    ) ** 2
-    hpx_bsq_vals[theta>np.pi/2] = 0  # Horizon cut
+    hpx_bsq_vals = (
+        np.abs(
+            beam.power_eval(
+                az_array=phi,
+                za_array=theta,
+                freq_array=np.array([freq]),
+            )[0][0, 0],
+        )
+        ** 2
+    )
+    hpx_bsq_vals[theta > np.pi / 2] = 0  # Horizon cut
     Blm = healpy.map2alm(
         hpx_bsq_vals,
         use_pixel_weights=True,
         lmax=lmax,
         datapath=pixwgt_datapath,
-    )[:,None,None]
+    )[:, None, None]
 
     # Next, prepare the multipole integers for use later.
     ells, emms = healpy.Alm.getlm(lmax)
-    ells = ells[:,None,None]
-    emms = emms[:,None,None]
-    zero_m = emms[:,0,0] == 0
+    ells = ells[:, None, None]
+    emms = emms[:, None, None]
+    zero_m = emms[:, 0, 0] == 0
 
     # Compute the uvws.
-    uvws = freq * (
-        enu_antpos[ant_1_array] - enu_antpos[ant_2_array]
-    ) / constants.c.si.value
+    uvws = (
+        freq
+        * (enu_antpos[ant_1_array] - enu_antpos[ant_2_array])
+        / constants.c.si.value
+    )
     if bl_convention == "j-i":
         uvws = -uvws
 
     # Now prepare the diffuse matrix and fill it in block-by-block.
     sky_ells = np.arange(sky_pspec.size)
-    diff_mat = np.zeros((edges[-1], 2*n_eig), dtype=float)
+    diff_mat = np.zeros((edges[-1], 2 * n_eig), dtype=float)
     for start, stop in zip(edges, edges[1:]):
         # Compute the baseline differences.
-        uvw_here = uvws[start//2:stop//2]
-        uvw_diffs = uvw_here[:,None] - uvw_here[None,:]
+        uvw_here = uvws[start // 2 : stop // 2]
+        uvw_diffs = uvw_here[:, None] - uvw_here[None, :]
         uvw_diff_mags = np.linalg.norm(uvw_diffs, axis=2)
 
         # Compute the angles associated with the differences.
-        normed_uvw_diffs = uvw_diffs / np.where(
-            np.isclose(uvw_diff_mags, 0), 1, uvw_diff_mags
-        )[:,:,None]
-        thetas = np.arccos(normed_uvw_diffs[...,2])[None,:,:]
+        normed_uvw_diffs = (
+            uvw_diffs
+            / np.where(
+                np.isclose(uvw_diff_mags, 0),
+                1,
+                uvw_diff_mags,
+            )[:, :, None]
+        )
+        thetas = np.arccos(normed_uvw_diffs[..., 2])[None, :, :]
         phis = np.arctan2(
-            normed_uvw_diffs[...,1], normed_uvw_diffs[...,0]
-        )[None,:,:]
+            normed_uvw_diffs[..., 1],
+            normed_uvw_diffs[..., 0],
+        )[None, :, :]
 
         # Compute the bandpower measured by this group.
         avg_uvw_mag = np.linalg.norm(uvw_here.mean(axis=0))
-        pspec_bessels = spherical_jn(sky_ells, 2*np.pi*avg_uvw_mag)
-        band_power = np.sum(sky_pspec * (2*sky_ells + 1) * pspec_bessels**2)
+        pspec_bessels = spherical_jn(sky_ells, 2 * np.pi * avg_uvw_mag)
+        band_power = np.sum(sky_pspec * (2 * sky_ells + 1) * pspec_bessels**2)
 
         # Compute the fringe harmonics.
-        bessels = spherical_jn(ells, 2*np.pi*uvw_diff_mags[None,:,:])
+        bessels = spherical_jn(ells, 2 * np.pi * uvw_diff_mags[None, :, :])
         Ylms = sph_harm_y(ells, emms, thetas, phis)
         flm = 1j**ells * bessels * Ylms
-        
+
         # Now compute the complex covariance elements.
         offset = np.sum(flm[zero_m] * Blm[zero_m], axis=0)
-        B_kk = np.sum(
-            flm*Blm + (-1)**ells * flm.conj() * Blm.conj(), axis=0
-        ) - offset
+        B_kk = (
+            np.sum(
+                flm*Blm + (-1)**ells * flm.conj() * Blm.conj(),
+                axis=0,
+            )
+            - offset
+        )
 
         # Now fill in the real-valued covariance.
-        block = np.zeros(2*np.array(B_kk.shape), dtype=float)
-        block[::2,::2] = B_kk.real
-        block[1::2,1::2] = B_kk.real
-        block[1::2,::2] = B_kk.imag
-        block[::2,1::2] = -B_kk.imag
+        block = np.zeros(2 * np.array(B_kk.shape), dtype=float)
+        block[::2, ::2] = B_kk.real
+        block[1::2, 1::2] = B_kk.real
+        block[1::2, ::2] = B_kk.imag
+        block[::2, 1::2] = -B_kk.imag
         block *= band_power
 
         # Now take the eigendecomposition.
         eigvals, eigvecs = np.linalg.eigh(block)
 
         # eigh returns in ascending eigenvalue order; we  want the biggest.
-        eigvals = eigvals[::-1][:2*n_eig]
+        eigvals = eigvals[::-1][: 2 * n_eig]
 
         # Need to sort the real/imag separately to maintain parity.
         _eigvecs = eigvecs.copy()
-        _eigvecs[:,::2] = eigvecs[:,::2][:,::-1]
-        _eigvecs[:,1::2] = eigvecs[:,1::2][:,::-1]
-        eigvecs = _eigvecs.copy()[:,:2*n_eig]
+        _eigvecs[:, ::2] = eigvecs[:, ::2][:, ::-1]
+        _eigvecs[:, 1::2] = eigvecs[:, 1::2][:, ::-1]
+        eigvecs = _eigvecs.copy()[:, : 2 * n_eig]
 
         # We want each 2x2 block to look like the covariance of a complex
         # number, but sometimes the eigenvector order is swapped. For a GRF,
         # the diagonal should be larger than the off-diagonal, so we ensure
         # that is always the case. It suffices to check the first two modes,
         # because these roughly represent the redundantly averaged visibility.
-        if np.abs(eigvecs[0,0]) < np.abs(eigvecs[1,0]):
+        if np.abs(eigvecs[0, 0]) < np.abs(eigvecs[1, 0]):
             _eigvecs = eigvecs.copy()
-            _eigvecs[::2,::2] = eigvecs[1::2,::2]
-            _eigvecs[1::2,::2] = eigvecs[::2,::2]
+            _eigvecs[::2, ::2] = eigvecs[1::2, ::2]
+            _eigvecs[1::2, ::2] = eigvecs[::2, ::2]
             eigvecs = _eigvecs.copy()
 
-        if np.abs(eigvecs[1,1]) < np.abs(eigvecs[0,1]):
+        if np.abs(eigvecs[1, 1]) < np.abs(eigvecs[0, 1]):
             _eigvecs = eigvecs.copy()
-            _eigvecs[::2,1::2] = eigvecs[1::2,1::2]
-            _eigvecs[1::2,1::2] = eigvecs[::2,1::2]
+            _eigvecs[::2, 1::2] = eigvecs[1::2, 1::2]
+            _eigvecs[1::2, 1::2] = eigvecs[::2, 1::2]
             eigvecs = _eigvecs.copy()
 
         # This block of the diffuse matrix is just the truncated
         # eigendecomposition of the expected covariance for this block.
-        block = np.sqrt(eigvals)[None,:] * eigvecs
+        block = np.sqrt(eigvals)[None, :] * eigvecs
         diff_mat[start:stop] = np.where(np.isnan(block), 0, block)
 
     return diff_mat

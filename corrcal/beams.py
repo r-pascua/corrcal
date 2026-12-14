@@ -1,7 +1,9 @@
-import numpy as np
-from pyuvdata.utils.types import FloatArray, IntArray, StrArray
 from dataclasses import dataclass
+
+import numpy as np
 from pyuvdata.analytic_beam import AnalyticBeam
+from pyuvdata.utils.types import FloatArray
+
 
 @dataclass(kw_only=True)
 class TiltedGaussianBeam(AnalyticBeam):
@@ -81,9 +83,15 @@ class TiltedGaussianBeam(AnalyticBeam):
     theta_y_offset: float = 0
 
     def _efield_eval(
-        self, *, az_grid: FloatArray, za_grid: FloatArray, f_grid:FloatArray
+        self,
+        *,
+        az_grid: FloatArray,
+        za_grid: FloatArray,
+        f_grid: FloatArray,
     ) -> FloatArray:
-        data_array = self._get_empty_data_array(az_grid.shape, beam_type="efield")
+        data_array = self._get_empty_data_array(
+            az_grid.shape, beam_type="efield",
+        )
 
         # Rotation sending north -> elevation axis orientation.
         cos_gamma = np.cos(self.elevation_axis_rotation)
@@ -92,8 +100,8 @@ class TiltedGaussianBeam(AnalyticBeam):
             [
                 [cos_gamma, sin_gamma, 0],
                 [-sin_gamma, cos_gamma, 0],
-                [0, 0, 1]
-            ]
+                [0, 0, 1],
+            ],
         )
 
         # Rotation sending up -> dish boresight
@@ -103,10 +111,10 @@ class TiltedGaussianBeam(AnalyticBeam):
             [
                 [1, 0, 0],
                 [0, cos_i, -sin_i],
-                [0, sin_i, cos_i]
-            ]
+                [0, sin_i, cos_i],
+            ],
         )
-        
+
         # Rotation from dish frame to feed frame.
         cos_psi = np.cos(self.feed_rotation_angle)
         sin_psi = np.sin(self.feed_rotation_angle)
@@ -114,14 +122,14 @@ class TiltedGaussianBeam(AnalyticBeam):
             [
                 [cos_psi, sin_psi],
                 [-sin_psi, cos_psi],
-            ]
+            ],
         )
 
         # Construct the rotation from local enu to dish xyz.
         R = R2 @ R1
 
         # Define the inverse covariance for each polarization.
-        C_inv = np.array([[1/self.sig_x**2, 0],[0, 1/self.sig_y**2]])
+        C_inv = np.array([[1 / self.sig_x**2, 0], [0, 1 / self.sig_y**2]])
         C_inv_X = R3.T @ C_inv @ R3
         C_inv_Y = R3.T @ np.diag(np.diag(C_inv)[::-1]) @ R3
 
@@ -129,24 +137,25 @@ class TiltedGaussianBeam(AnalyticBeam):
         az = az_grid[0]
         za = za_grid[0]
         enu_rhat = np.array(
-            [np.sin(za)*np.cos(az), np.sin(za)*np.sin(az), np.cos(za)]
+            [np.sin(za) * np.cos(az), np.sin(za) * np.sin(az), np.cos(za)],
         )
 
         # Convert enu direction vectors to dish-frame xyz direction vectors.
         xyz_rhat = R @ enu_rhat
         theta = np.array(
             [
-                np.arcsin(xyz_rhat[0])-self.theta_x_offset,
-                np.arcsin(xyz_rhat[1])-self.theta_y_offset,
-            ]
+                np.arcsin(xyz_rhat[0]) - self.theta_x_offset,
+                np.arcsin(xyz_rhat[1]) - self.theta_y_offset,
+            ],
         )
 
         # Populate the data array.
         for feed in range(self.Nfeeds):
             Cinv = (C_inv_X, C_inv_Y)[feed]
             beam_arg = -0.5 * np.einsum("xp,xy,yp->p", theta, Cinv, theta)
-            data_array[:,feed,:,:] = np.exp(
-                beam_arg[np.newaxis,:] * (f_grid/self.ref_freq)**(-2*self.spec_ind)
+            data_array[:, feed, :, :] = np.exp(
+                beam_arg[np.newaxis, :]
+                * (f_grid / self.ref_freq) ** (-2 * self.spec_ind),
             )[np.newaxis] / np.sqrt(2)  # Peak-normalized power beam
 
         return data_array

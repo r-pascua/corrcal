@@ -1,8 +1,10 @@
 from astropy.utils import iers
+
 iers.conf.auto_download = False
 iers.conf.iers_degraded_accuracy = "warn"
 
 import warnings
+
 warnings.filterwarnings("ignore", "hera_cal")
 warnings.filterwarnings("ignore", "pyfof")
 warnings.filterwarnings("ignore", "Matplotlib")
@@ -10,24 +12,28 @@ warnings.filterwarnings("ignore", "Casting")
 warnings.filterwarnings("ignore", "WARNING")
 
 import argparse
-import corrcal
+import sys
+from pathlib import Path
+
 import healpy
 import hera_cal
 import hera_sim
 import numpy as np
-import sys
-import matvis
 import yaml
-
 from astropy import constants, units
-from astropy.coordinates import Latitude, Longitude, AltAz
-from astropy.coordinates import EarthLocation, SkyCoord
+from astropy.coordinates import (
+    AltAz,
+    EarthLocation,
+    Latitude,
+    Longitude,
+    SkyCoord,
+)
 from astropy.time import Time
-from pathlib import Path
 from pyradiosky import SkyModel
-from pyuvdata import UVBeam, AiryBeam, GaussianBeam
+from pyuvdata import AiryBeam
 from scipy.optimize import minimize
-from time import time
+
+import corrcal
 
 parser = argparse.ArgumentParser("CLI for CorrCal tests.")
 
@@ -65,7 +71,7 @@ if __name__ == "__main__":
     if len(list(Path(args.outdir).glob("*.npz"))):
         sys.exit()
 
-    with open(args.config, "r") as f:
+    with open(args.config) as f:
         config = yaml.load(f, Loader=yaml.SafeLoader)
 
     # Going to define things in terms of wavelength.
@@ -91,7 +97,7 @@ if __name__ == "__main__":
     # TODO: more general beam support
     # beam = GaussianBeam(diameter=diameter, reference_frequency=freq)
     beam = AiryBeam(diameter=diameter)
-    beam_ids = [0,] * len(ideal_array)
+    beam_ids = [0] * len(ideal_array)
     obstime = config.get("obstime", 2459917.737631866)
     latitude = config.get("latitude", -30.721526120689507)
     longitude = config.get("longitude", 21.428303826863015)
@@ -107,7 +113,7 @@ if __name__ == "__main__":
         start_freq=freq,
         channel_width=1.0,
         telescope_location=np.array([latitude, longitude, altitude]),
-        polarization_array=["xx",],
+        polarization_array=["xx"],
     )
     diff_uvdata = uvdata.copy()
 
@@ -118,10 +124,10 @@ if __name__ == "__main__":
     src_file = src_dir / f"{field_type}_fields/catalog_{realization}.npz"
     src_info = dict(np.load(src_file))
     ra = Longitude(
-        (uvdata.lst_array[0] + src_info["dra"]) * units.rad
+        (uvdata.lst_array[0] + src_info["dra"]) * units.rad,
     ).value
     dec = Latitude(
-        (uvdata.telescope_location_lat_lon_alt[0] + src_info["ddec"]) * units.rad
+        (uvdata.telescope_location_lat_lon_alt[0] + src_info["ddec"]) * units.rad,
     ).value
     fluxes = src_info["fluxes"]  # Jy
 
@@ -141,7 +147,7 @@ if __name__ == "__main__":
         uvdata=uvdata,
         sky_model=src_model,
         beam_ids=beam_ids,
-        beams=[beam,],
+        beams=[beam],
     )
     simulation = hera_sim.visibilities.VisibilitySimulation(
         data_model=data_model,
@@ -201,7 +207,7 @@ if __name__ == "__main__":
         uvdata=diff_uvdata,
         sky_model=diff_model,
         beam_ids=beam_ids,
-        beams=[beam,],
+        beams=[beam],
     )
     simulation = hera_sim.visibilities.VisibilitySimulation(
         data_model=data_model,
@@ -234,7 +240,7 @@ if __name__ == "__main__":
         config.get("n_eig", 1),
     )
     ant_1_array, ant_2_array, edges = corrcal.gridding.make_groups_from_uvdata(
-        ideal_uvdata, min_bl_len=min_length, min_group_size=min_group_size
+        ideal_uvdata, min_bl_len=min_length, min_group_size=min_group_size,
     )
 
     # Compute diffuse matrix. First, some auxiliary things.
@@ -246,7 +252,7 @@ if __name__ == "__main__":
     # Construct the AltAz frame for coordinate transformations.
     observatory = EarthLocation(longitude, latitude, altitude)
     local_frame = AltAz(location=observatory, obstime=Time(obstime, format="jd"))
-    
+
     # Prepare to compute diffuse matrices.
     n_eig = 3
     ideal_n_eig = 1
@@ -282,7 +288,7 @@ if __name__ == "__main__":
 
     # Compute source matrix. First, figure out local source positions.
     source_positions = SkyCoord(
-        Longitude(ra*units.rad), Latitude(dec*units.rad), frame="icrs"
+        Longitude(ra*units.rad), Latitude(dec*units.rad), frame="icrs",
     ).transform_to(local_frame)
 
     # Now downselect to calibration candidates.
@@ -291,7 +297,7 @@ if __name__ == "__main__":
     is_bright = fluxes > 100  # Fluxes are assumed to be in Jy.
     select = near_zenith | (is_bright & above_horizon)
     src_az = Longitude(
-        np.pi/2*units.rad - source_positions.az
+        np.pi/2*units.rad - source_positions.az,
     )[select].to(units.rad).value
     src_za = np.pi/2 - source_positions.alt.rad[select]
     src_flux = fluxes[select]
@@ -305,7 +311,7 @@ if __name__ == "__main__":
 
     # Now convert that to an observed flux with matvis Stokes convention.
     flux_err = np.random.normal(
-        loc=1, scale=config.get("flux_err", 0), size=src_flux.size
+        loc=1, scale=config.get("flux_err", 0), size=src_flux.size,
     )
     src_fluxes = 0.5 * src_flux * src_beam_vals * flux_err
 
@@ -325,7 +331,7 @@ if __name__ == "__main__":
             np.sin(src_za)*np.cos(src_az),
             np.sin(src_za)*np.sin(src_az),
             np.cos(src_za),
-        ]
+        ],
     )
     src_fringe = np.exp(-2j * np.pi * uvws @ src_nhat)
     src_vis = src_flux[None,:] * src_fringe
@@ -338,7 +344,7 @@ if __name__ == "__main__":
     amp_jitter = config.get("amp_jitter", 0.1)
     n_ants = enu_antpos.shape[0]
     gain_amplitudes = np.random.normal(
-        size=n_ants, loc=gain_amp, scale=amp_jitter
+        size=n_ants, loc=gain_amp, scale=amp_jitter,
     )
     gain_phases = np.random.uniform(0, 2*np.pi, n_ants)
     true_gains = gain_amplitudes * np.exp(1j*gain_phases)
@@ -347,10 +353,10 @@ if __name__ == "__main__":
     gain_amp_err = config.get("gain_amp_err", 0.05)
     gain_phs_err = config.get("gain_phs_err", 0.02)
     init_amp = gain_amplitudes * np.random.normal(
-        loc=1, size=n_ants, scale=gain_amp_err
+        loc=1, size=n_ants, scale=gain_amp_err,
     )
     init_phs = gain_phases + np.random.normal(
-        loc=0, size=n_ants, scale=gain_phs_err
+        loc=0, size=n_ants, scale=gain_phs_err,
     )
     init_gains = init_amp * np.exp(1j*init_phs)
     split_gains = np.zeros(2*n_ants, dtype=float)
@@ -403,13 +409,13 @@ if __name__ == "__main__":
         [
             uvdata.get_data(ai,aj,'xx')[0,0]
             for ai, aj in zip(ant_1_array, ant_2_array)
-        ]
+        ],
     )
     noisy_data = np.array(
         [
             sim.get_data(ai,aj,"xx")[0,0]
             for ai, aj in zip(ant_1_array, ant_2_array)
-        ]
+        ],
     ).flatten()
     data = noisy_data * true_gains[ant_1_array] * true_gains[ant_2_array].conj()
 
@@ -417,10 +423,10 @@ if __name__ == "__main__":
     split_data = np.zeros(2*data.size, dtype=float)
     split_data[::2] = data.real
     split_data[1::2] = data.imag
-    
+
     # Run the minimizer for each scenario.
     opt_args = (
-        full_cov, split_data, ant_1_array, ant_2_array, gain_scale, phs_norm
+        full_cov, split_data, ant_1_array, ant_2_array, gain_scale, phs_norm,
     )
     alt_args = (alt_cov,) + opt_args[1:]
     redcal_args = (redcal_cov,) + opt_args[1:]
@@ -478,7 +484,7 @@ if __name__ == "__main__":
     redcal_gains = np.zeros(n_ants, dtype=complex)
     for ant in range(n_ants):
         redcal_gains[ant] = sol2[(ant,'Jnn')][0,0]
-    
+
 
     # Write visibilities, solutions, and stats to disk
     outdir = Path(args.outdir)
@@ -496,7 +502,7 @@ if __name__ == "__main__":
         ref_stats=np.array([result.nit, result.nfev, result.njev]),
         alt_stats=np.array([alt_result.nit, alt_result.nfev, alt_result.njev]),
         redcal_stats=np.array(
-            [redcal_result.nit, redcal_result.nfev, redcal_result.njev]
+            [redcal_result.nit, redcal_result.nfev, redcal_result.njev],
         ),
         hera_redcal_info=np.array(list(redcal_meta.values())),
         ant_1_array=ant_1_array,

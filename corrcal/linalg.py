@@ -4,12 +4,12 @@ Module containing various linear algebra tools.
 All of the functions provided in this module are thin wrappers around their
 C counterparts.
 """
+
 import numpy as np
 from numpy.typing import NDArray
-import ctypes
-from typing import Type
-from . import _cfuncs
-from . import utils
+
+from . import _cfuncs, utils
+
 
 def tril_inv(mat: NDArray[float]) -> NDArray[float]:
     """Invert a lower triangular matrix.
@@ -32,14 +32,18 @@ def tril_inv(mat: NDArray[float]) -> NDArray[float]:
         _cfuncs.tril_inv(mat.ctypes.data, inv.ctypes.data, mat.shape[0])
     else:
         _cfuncs.many_tril_inv(
-            mat.ctypes.data, inv.ctypes.data, mat.shape[-1], mat.shape[0]
+            mat.ctypes.data,
+            inv.ctypes.data,
+            mat.shape[-1],
+            mat.shape[0],
         )
     return inv
 
 
 def cholesky(
-        mat: NDArray[float], inplace: bool = False
-    ) -> NDArray[float] | None:
+    mat: NDArray[float],
+    inplace: bool = False,
+) -> NDArray[float] | None:
     """Take the (lower-triangular) Cholesky decomposition of a matrix.
 
     Parameters
@@ -75,18 +79,25 @@ def cholesky(
     else:
         if inplace:
             _cfuncs.many_chol_inplace(
-                mat.ctypes.data, mat.shape[-1], mat.shape[0]
+                mat.ctypes.data,
+                mat.shape[-1],
+                mat.shape[0],
             )
         else:
             _cfuncs.many_chol(
-                mat.ctypes.data, chol.ctypes.data, mat.shape[-1], mat.shape[0]
+                mat.ctypes.data,
+                chol.ctypes.data,
+                mat.shape[-1],
+                mat.shape[0],
             )
     if not inplace:
         return chol
 
 
 def block_multiply(
-    diff_mat: NDArray[float], blocks: NDArray[float], edges: NDArray[int]
+    diff_mat: NDArray[float],
+    blocks: NDArray[float],
+    edges: NDArray[int],
 ) -> NDArray[float]:
     r"""Helper function for diffuse matrix inversion routine.
 
@@ -108,7 +119,7 @@ def block_multiply(
     edges
         Array specifying the edges of each redundant group. The array should
         consist of 64-bit integers.
-        
+
     Returns
     -------
     out
@@ -124,10 +135,12 @@ def block_multiply(
         edges.size - 1,
     )
     return out
-    
+
 
 def mult_src_by_blocks(
-    blocks_T: NDArray[float], src_mat: NDArray[float], edges: NDArray[int]
+    blocks_T: NDArray[float],
+    src_mat: NDArray[float],
+    edges: NDArray[int],
 ) -> NDArray[float]:
     r"""Prepare the source matrix for inversion.
 
@@ -147,7 +160,7 @@ def mult_src_by_blocks(
     edges
         Array specifying the edges of each redundant group. The array should
         consist of 64-bit integers.
-        
+
     Returns
     -------
     out
@@ -158,7 +171,7 @@ def mult_src_by_blocks(
     n_grp = edges.size - 1
     n_bl = edges[-1]
     n_src = src_mat.shape[-1]
-    out = np.zeros((n_eig*n_grp, n_src), dtype=float)
+    out = np.zeros((n_eig * n_grp, n_src), dtype=float)
     _cfuncs.mult_src_by_blocks(
         blocks_T.ctypes.data,
         src_mat.ctypes.data,
@@ -173,15 +186,15 @@ def mult_src_by_blocks(
 
 
 def mult_src_blocks_by_diffuse(
-        inv_diff_mat: NDArray[float],
-        src_blocks: NDArray[float],
-        edges: NDArray[int],
-    ) -> NDArray[float]:
+    inv_diff_mat: NDArray[float],
+    src_blocks: NDArray[float],
+    edges: NDArray[int],
+) -> NDArray[float]:
     """Compute the inverse diffuse covariance times the source matrix.
 
     This function computes the product
-    :math:`\bar{\Delta}\bar{\Delta}^\dag\Sigma` when provided with
-    :math:`\bar{\Delta}` and :math:`\bar{\Delta}^\dag\Sigma` (as well as
+    :math:`\bar{\\Delta}\bar{\\Delta}^\\dag\\Sigma` when provided with
+    :math:`\bar{\\Delta}` and :math:`\bar{\\Delta}^\\dag\\Sigma` (as well as
     the redundant group edges) as inputs. It is required in two different
     parts of the second application of the Woodbury identity.
 
@@ -195,7 +208,7 @@ def mult_src_blocks_by_diffuse(
     edges
         Array specifying the edges of each redundant group. The array should
         consist of 64-bit integers.
-        
+
     Returns
     -------
     out
@@ -218,9 +231,11 @@ def mult_src_blocks_by_diffuse(
 
 
 def make_small_blocks(
-    noise_diag: NDArray[float], diff_mat: NDArray[float], edges: NDArray[int]
+    noise_diag: NDArray[float],
+    diff_mat: NDArray[float],
+    edges: NDArray[int],
 ) -> NDArray[float]:
-    """Make small blocks for use in inverting the diffuse matrix.
+    r"""Make small blocks for use in inverting the diffuse matrix.
 
     This routine calculates :math:`\Delta^\dag N^{-1} \Delta` for a diffuse
     matrix that is block-diagonal. It is a thin wrapper around the C-code
@@ -272,10 +287,11 @@ def sum_diags(blocks: NDArray[float]) -> float:
 
 
 def sparse_cov_times_vec(
-    sparse_cov: "SparseCov", vec: NDArray[float]
+    sparse_cov: "SparseCov",  # noqa: F821
+    vec: NDArray[float],
 ) -> NDArray[float]:
     """Multiply a vector by a sparse covariance matrix.
-    
+
     Parameters
     ----------
     sparse_cov

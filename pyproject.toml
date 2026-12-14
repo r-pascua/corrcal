@@ -52,7 +52,7 @@ tests = [
 ]
 
 doctest = [
-    {include-groups="tests"},
+    {include-group="tests"},
     "ipykernel>=7.2.0",
     "papermill>=2.7.0",
 ]
@@ -83,9 +83,11 @@ addopts = [
 testpaths = "corrcal/tests"
 
 [tool.ruff]
+exclude = [
+    "scripts",
+]
 extend-exclude = ["*.ipynb"]
-line-length = 79
-fix = true
+line-length = 80
 
 [tool.ruff.lint]
 extend-select = [
@@ -103,12 +105,17 @@ extend-select = [
 ]
 
 ignore = [
-    "E401",    # Sometimes multiple imports is cleaner
-    "NPY002",  # Allow legacy use of NumPy RNG
+    "E401",    # Sometimes multiple imports is cleaner.
+    "NPY002",  # Allow legacy use of NumPy RNG.
+    "B905",    # Don't require setting strict param in zip.
+    "RUF007",  # Don't whine about using zip.
+    "PTH123",  # Using Path.open isn't always more readable.
 ]
 
 [tool.ruff.format]
 docstring-code-format = true
+quote-style = "double"
+indent-style = "space"
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"

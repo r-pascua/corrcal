@@ -1,7 +1,7 @@
 import argparse
 
 corrcal_parser = argparse.ArgumentParser(
-    description="Run correlation calibration from the command line."
+    description="Run correlation calibration from the command line.",
 )
 corrcal_parser.add_argument(
     "input_data",
@@ -11,7 +11,11 @@ corrcal_parser.add_argument(
     help="Path to input data file(s). See documentation for details.",
 )
 corrcal_parser.add_argument(
-    "-N", "--noise", default=None, type=str, help="Path to noise model.",
+    "-N",
+    "--noise",
+    default=None,
+    type=str,
+    help="Path to noise model.",
 )
 corrcal_parser.add_argument(
     "-S",
@@ -42,7 +46,10 @@ corrcal_parser.add_argument(
     help="Where to write calibration products.",
 )
 corrcal_parser.add_argument(
-    "-v", "--verbose", default=False, action="store_true",
+    "-v",
+    "--verbose",
+    default=False,
+    action="store_true",
 )
 corrcal_parser.add_argument(
     "--clobber",

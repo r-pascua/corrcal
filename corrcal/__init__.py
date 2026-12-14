@@ -1,28 +1,27 @@
-from pathlib import Path
 import logging
+from pathlib import Path
 
-from . import beams
-from . import calibrate
-from . import _cfuncs
-from . import gridding
-from . import linalg
-from . import models
-from . import optimize
-from . import parsers
-from . import sparse
-from . import utils
+from . import _cfuncs as _cfuncs
+from . import beams as beams
+from . import calibrate as calibrate
+from . import gridding as gridding
+from . import linalg as linalg
+from . import models as models
+from . import optimize as optimize
+from . import parsers as parsers
+from . import sparse as sparse
+from . import utils as utils
+from .calibrate import CorrCal as CorrCal
+from .sparse import SparseCov as SparseCov
 
-from .calibrate import CorrCal
-from .sparse import SparseCov
-
-LOGGER = logging.Logger(name="corrcal_logger", level=logging.WARN)
+LOGGER = logging.getLogger(name="corrcal_logger", level=logging.WARNING)
 NOISE_MODELS = {}
 
 # Ripped from hera_sim
 try:
-    from importlib.metadata import version, PackageNotFoundError
+    from importlib.metadata import PackageNotFoundError, version
 except ImportError:
-    from importlib_metadata import version, PackageNotFoundError
+    from importlib_metadata import PackageNotFoundError, version
 
 try:
     DATA_PATH = Path(__file__).parent / "data"
@@ -30,4 +29,3 @@ try:
     __version__ = version(__name__)
 except PackageNotFoundError:
     print("corrcal is not installed.")
-    pass
