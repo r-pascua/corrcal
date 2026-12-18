@@ -14,7 +14,7 @@ from . import utils as utils
 from .calibrate import CorrCal as CorrCal
 from .sparse import SparseCov as SparseCov
 
-LOGGER = logging.getLogger(name="corrcal_logger", level=logging.WARNING)
+LOGGER = logging.getLogger(name="corrcal_logger")
 NOISE_MODELS = {}
 
 # Ripped from hera_sim

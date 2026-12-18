@@ -22,25 +22,32 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Astronomy",
     "Topic :: Scientific/Engineering :: Physics",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dynamic = ["version"]
 dependencies = [
     "numpy",
+    "scipy",
 ]
 
 [project.optional-dependencies]
-sim = [
-    "pyuvdata",
+modeling = [
+    "pyuvdata>=3.2.9",
+    "pyradiosky",
+    "astropy",
+    "healpy",
 ]
 
 [dependency-groups]
 docs = [
     "ipython>=9.13.0",
+    "jupyter",
     "matplotlib>=3.8",
     "nbsphinx>=0.9.8",
     "numpydoc>=0.9",
     "sphinx>=9.0",
     "sphinx-autorun>=2.0.0",
+    "sphinx-book-theme",
+    "pandoc>=2.4",
 ]
 
 tests = [
@@ -59,7 +66,7 @@ doctest = [
 
 dev = [
     {include-group="docs"},
-    {include-group="tests"},
+    {include-group="doctest"},
     "prek>=0.3.9",
     "ruff>=0.15.10",
 ]
@@ -84,7 +91,7 @@ testpaths = "corrcal/tests"
 
 [tool.ruff]
 exclude = [
-    "scripts",
+    "scripts", "docs"
 ]
 extend-exclude = ["*.ipynb"]
 line-length = 80
@@ -110,12 +117,21 @@ ignore = [
     "B905",    # Don't require setting strict param in zip.
     "RUF007",  # Don't whine about using zip.
     "PTH123",  # Using Path.open isn't always more readable.
+    "I001",    # Don't enforce a particular import ordering.
 ]
 
 [tool.ruff.format]
 docstring-code-format = true
 quote-style = "double"
 indent-style = "space"
+
+[tool.uv.workspace]
+members = [
+    ".",
+]
+
+[tool.uv.sources]
+corrcal = { workspace = true }
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"

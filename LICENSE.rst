@@ -1,6 +1,3 @@
-License
--------
-
 Copyright (c) 2026 Robert Pascua
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

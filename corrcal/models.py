@@ -5,13 +5,28 @@ import warnings
 import numpy as np
 from numpy.typing import NDArray
 from scipy.special import sph_harm_y, spherical_jn
+from typing import TypeAlias
 
 from . import utils
 
+# Some setup in case various optional dependencies are not installed.
 HAVE_PYUVDATA = False
 HAVE_PYRADIOSKY = False
 HAVE_HEALPY = False
 HAVE_ASTROPY = False
+
+BeamInterface: TypeAlias = object
+UVBeam: TypeAlias = object
+UVData: TypeAlias = object
+AnalyticBeam: TypeAlias = object
+SkyModel: TypeAlias = object
+AltAz: TypeAlias = object
+EarthLocation: TypeAlias = object
+Latitude: TypeAlias = object
+Longitude: TypeAlias = object
+SkyCoord: TypeAlias = object
+Time: TypeAlias = object
+
 try:
     from pyuvdata import BeamInterface, UVBeam, UVData
     from pyuvdata.analytic_beam import AnalyticBeam

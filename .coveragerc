@@ -1,5 +1,17 @@
 [run]
-omit = corrcal/tests/*
+branch = True
+source = corrcal
+omit =
+    corrcal/tests/test_parsers.py
+    corrcal/tests/test_utils.py
+
+[paths]
+source = corrcal/
 
 [report]
-omit = corrcal/tests/*
+exclude_lines =
+    pragma: no cover
+    pragma: nocover
+
+    raise NotImplementedError
+    except ImportError
