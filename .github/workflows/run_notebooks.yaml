@@ -40,4 +40,5 @@ jobs:
 
       - name: Run Notebooks
         run: |
-          uv run papermill -k corrcal docs/tutorials/calibration_example.ipynb
+          uv run papermill -k corrcal \
+          docs/tutorials/calibration_example.ipynb tmp.ipynb
