@@ -17,15 +17,15 @@ class SparseCov:
         a 1-d array of complex numbers.
     src_mat
         The :math:`\Sigma` matrix containing the source vectors (see
-        Equation A5 in Pascua+ 2026). Expected shape `(2*n_bls, n_src)`.
+        Equation A5 in Pascua+ 2026). Expected shape ``(2*n_bls, n_src)``.
     diff_mat
-        The :math:`$\Delta$` matrix containing information about the
+        The :math:`\Delta` matrix containing information about the
         sky angular power spectrum and array redundancy. Currently, the
         diffuse matrix is assumed to be block diagonal, as in Equation B24
         of Pascua+ 2026; there is not yet support for including off-diagonal
-        blocks. The expected shape is `(2*n_bls, n_eig)`, where `n_eig` should
-        be a multiple of two (i.e., the eigenmodes for both the real-real and
-        imaginary-imaginary covariance must be provided).
+        blocks. The expected shape is ``(2*n_bls, n_eig)``, where ``n_eig``
+        should be a multiple of two (i.e., the eigenmodes for both the
+        real-real and imaginary-imaginary covariance must be provided).
     edges
         Array of integers denoting the edges of each quasi-redundant
         group, accounting for the real/imaginary split.
@@ -43,7 +43,7 @@ class SparseCov:
     Methods
     -------
     __matmul__
-        Left multiplication acting on a vector (i.e., C @ v).
+        Left multiplication acting on a vector (i.e., ``C @ v``).
     apply_gains
         Scale diffuse/source matrices by per-antenna gains.
     copy
@@ -51,7 +51,7 @@ class SparseCov:
     expand
         Return the dense covariance as a numpy array.
     inv
-        Compute sparse inverse representation and return as SparseCov.
+        Compute sparse inverse representation and return as ``SparseCov``.
     """
 
     def __init__(
@@ -101,8 +101,8 @@ class SparseCov:
             )
         if np.any(self.edges % 2):
             raise ValueError(
-                "The `edges` array appears to be formatted incorrectly. "
-                "Please ensure the `edges` array also accounts for the "
+                "The ``edges`` array appears to be formatted incorrectly. "
+                "Please ensure the ``edges`` array also accounts for the "
                 "real/imaginary split along the baseline axis.",
             )
 
