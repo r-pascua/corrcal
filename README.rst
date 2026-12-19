@@ -56,3 +56,7 @@ When contributing to the development of ``corrcal``, please consider using
     cd corrcal
     uv sync --all-extras
 
+Read the Docs
+-------------
+
+https://corrcal.readthedocs.io/en/latest/
