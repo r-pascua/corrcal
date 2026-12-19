@@ -31,7 +31,7 @@ jobs:
           enable-cache: true
 
       - name: Install CorrCal
-        run: uv sync --group doctests --extra modeling --locked
+        run: uv sync --group doctest --extra modeling --locked
 
       - name: Install ipykernel
         run: |
