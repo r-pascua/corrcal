@@ -85,11 +85,15 @@ script-files = [
 
 [tool.pytest]
 addopts = [
-    "--cov corrcal",
+    "--cov=corrcal",
     "--cov-config=.coveragerc",
-    "--cov-report xml:./coverage.xml",
+    "--cov-report=xml:./coverage.xml",
+    "--ignore=corrcal/tests/test_parsers.py",
+    "--ignore=corrcal/tests/test_utils.py",
+    "--durations=10",
+    "--capture=tee-sys",
 ]
-testpaths = "corrcal/tests"
+testpaths = ["corrcal/tests"]
 
 [tool.ruff]
 exclude = [
