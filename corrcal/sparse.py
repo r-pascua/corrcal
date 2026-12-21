@@ -14,21 +14,23 @@ class SparseCov:
     ----------
     noise
         The diagonal of the noise variance matrix. Expected to be
-        a 1-d array of complex numbers.
+        a 1-dimensional array of floats, alternating between the real and
+        imaginary parts of the noise variance. Expected shape ``(n_bls,)``.
     src_mat
         The :math:`\Sigma` matrix containing the source vectors (see
         Equation A5 in Pascua+ 2026). Expected shape ``(2*n_bls, n_src)``.
     diff_mat
         The :math:`\Delta` matrix containing information about the
-        sky angular power spectrum and array redundancy. Currently, the
-        diffuse matrix is assumed to be block diagonal, as in Equation B24
-        of Pascua+ 2026; there is not yet support for including off-diagonal
-        blocks. The expected shape is ``(2*n_bls, n_eig)``, where ``n_eig``
-        should be a multiple of two (i.e., the eigenmodes for both the
-        real-real and imaginary-imaginary covariance must be provided).
+        sky power spectrum and array redundancy. Currently, the diffuse matrix
+        is assumed to be block diagonal, as in Equation B24 of Pascua+ 2026;
+        there is not yet support for including off-diagonal blocks. The
+        expected shape is ``(2*n_bls, n_eig)``, where ``n_eig`` should be a
+        multiple of two (i.e., the eigenmodes for both the real-real and
+        imaginary-imaginary covariance must be provided).
     edges
-        Array of integers denoting the edges of each quasi-redundant
-        group, accounting for the real/imaginary split.
+        Array of integers denoting the edges of each redundant group,
+        accounting for the real/imaginary split. For example, the block of
+        the source matrix for group ``i`` is ``src_mat[edges[i]:edges[i+1]]``.
     n_grp
         The number of redundant groups in the array.
     n_src

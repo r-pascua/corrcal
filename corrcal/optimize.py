@@ -20,10 +20,10 @@ def nll(
 
     .. math::
 
-        -\\log\\mathcal{L} = \\log{\rm det} \\mathbf{C}
+        -\\log\\mathcal{L} = \\log{\\rm det} \\mathbf{C}
         + \\mathbfit{d}^T \\mathbf{C}^{-1} \\mathbfit{d}
-        + N_{\rm ant}^{-2} \\sigma_{\rm phs}^{-2} \biggl\\sum_a
-        \\phi_a\biggr|^2.
+        + N_{\\rm ant}^{-2} \\sigma_{\\rm phs}^{-2} \\bigg|\\sum_a
+        \\phi_a\\bigg|^2.
 
     The steps followed by this function are discussed in Appendix C.1 of
     Pascua+ 2026. Essentially, it inverts the covariance (and picks up the
@@ -37,11 +37,10 @@ def nll(
         correspond to the real part and the odd indices correspond to the
         imaginary part.
     cov
-        Covariance matrix with inversion methods and methods for building
-        gain matrices.
+        :class:`SparseCov` object containing model covariance matrices.
     data
-        Real-valued array containing the data sorted into quasi-redundant
-        groups in alternating real/imaginary format.
+        Real-valued array containing the data sorted into redundant groups in
+        alternating real/imaginary format.
     ant_1_inds
         Indices of the first antenna in each baseline in the sorted data.
     ant_2_inds
@@ -86,9 +85,9 @@ def grad_nll(
 
     .. math::
 
-        -\\partial\\log\\mathcal{L} = {\rm Tr}\bigl(
+        -\\partial\\log\\mathcal{L} = {\\rm Tr}\\bigl(
             \\mathbf{C}^{-1} \\partial \\mathbf{C}
-        \bigr) + \\mathbfit{d}^T \\partial\\mathbf{C}^{-1} \\mathbfit{d}
+        \\bigr) + \\mathbfit{d}^T \\partial\\mathbf{C}^{-1} \\mathbfit{d}
         - \\partial\\log\\mathcal{L}_\\phi,
 
     where :math:`\\mathcal{L}_\\phi` is the phase normalization prior. This
@@ -101,11 +100,10 @@ def grad_nll(
         correspond to the real part and the odd indices correspond to the
         imaginary part.
     cov
-        Covariance matrix with inversion methods and methods for building
-        gain matrices.
+        :class:`SparseCov` object containing model covariance matrices.
     data
-        Real-valued array containing the data sorted into quasi-redundant
-        groups in alternating real/imaginary format.
+        Real-valued array containing the data sorted into redundant groups in
+        alternating real/imaginary format.
     ant_1_inds
         Indices of the first antenna in each baseline in the sorted data.
     ant_2_inds
